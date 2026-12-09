@@ -46,7 +46,6 @@
       gap: 12px;
     }
 
-    /* شريط علوي */
     #topbar {
       width: 100%;
       max-width: 480px;
@@ -65,7 +64,6 @@
       border-radius: 14px;
       padding: 8px 14px;
       text-align: center;
-      transition: transform 0.2s;
     }
 
     .stat-label {
@@ -85,7 +83,6 @@
       color: transparent;
     }
 
-    /* زر الإيقاف */
     #pause-btn {
       width: 44px;
       height: 44px;
@@ -105,14 +102,11 @@
     #pause-btn:hover { background: rgba(255, 255, 255, 0.18); transform: scale(1.05); }
     #pause-btn:active { transform: scale(0.95); }
 
-    /* اللوحة */
     #board {
       position: relative;
       border-radius: 20px;
       overflow: hidden;
-      box-shadow:
-        0 0 60px rgba(0, 245, 212, 0.15),
-        0 20px 40px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 0 60px rgba(0, 245, 212, 0.15), 0 20px 40px rgba(0, 0, 0, 0.5);
       border: 1px solid rgba(255, 255, 255, 0.1);
     }
 
@@ -124,7 +118,6 @@
       touch-action: none;
     }
 
-    /* شاشة الإيقاف */
     #pause-overlay {
       position: absolute;
       inset: 0;
@@ -236,27 +229,78 @@
       resumeBtn: document.getElementById('resume-btn'),
     };
 
-    // ===== Level generation =====
+    // ===== Level Generation (Infinite & Unique) =====
     function generateLevel(levelNum) {
       grid = [];
-      const density = 0.28 + Math.min(levelNum * 0.025, 0.35);
       const halfRows = Math.floor(ROWS / 2);
-
+      
+      // 1. إنشاء مصفوفة فارغة
       for (let r = 0; r < ROWS; r++) {
         grid[r] = [];
         for (let c = 0; c < COLS; c++) {
-          grid[r][c] = (r < halfRows && Math.random() < density) ? 1 : 0;
+          grid[r][c] = 0;
         }
       }
 
-      // ضمان فتحات
+      // 2. قائمة الأنماط
+      const patterns = ["random", "pyramid", "zigzag", "tunnel", "checker"];
+      const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+
+      // 3. حساب كثافة الجدران
+      const density = 0.25 + Math.min(levelNum * 0.03, 0.45);
+
+      // 4. تطبيق النمط
+      if (pattern === "pyramid") {
+        for (let r = 0; r < halfRows; r++) {
+          for (let c = r; c < COLS - r; c++) {
+            if (Math.random() < density + 0.2) grid[r][c] = 1;
+          }
+        }
+      } 
+      else if (pattern === "zigzag") {
+        for (let r = 0; r < halfRows; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if ((c + r) % 2 === 0 && Math.random() < density + 0.1) grid[r][c] = 1;
+          }
+        }
+      } 
+      else if (pattern === "tunnel") {
+        const tunnelCol = Math.floor(Math.random() * (COLS - 2)) + 1;
+        for (let r = 0; r < halfRows; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (c !== tunnelCol && c !== tunnelCol - 1 && Math.random() < density) {
+              grid[r][c] = 1;
+            }
+          }
+        }
+      } 
+      else if (pattern === "checker") {
+        for (let r = 0; r < halfRows; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if ((r + c) % 2 === 0 && Math.random() < density + 0.2) grid[r][c] = 1;
+          }
+        }
+      } 
+      else {
+        for (let r = 0; r < halfRows; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (Math.random() < density) grid[r][c] = 1;
+          }
+        }
+      }
+
+      // 5. تصحيح المسارات (فتح ثقب إذا كان العمود مسدوداً)
       for (let c = 0; c < COLS; c++) {
         let allWalls = true;
         for (let r = 0; r < halfRows; r++) {
-          if (grid[r][c] === 0) { allWalls = false; break; }
+          if (grid[r][c] === 0) { 
+            allWalls = false; 
+            break; 
+          }
         }
         if (allWalls) {
-          grid[Math.floor(Math.random() * halfRows)][c] = 0;
+          const randomRow = Math.floor(Math.random() * halfRows);
+          grid[randomRow][c] = 0;
         }
       }
     }
@@ -308,21 +352,17 @@
 
     // ===== Physics =====
     function update(dt) {
-      // حركة العامود الناعمة
       paddle.x += (paddle.targetX - paddle.x) * 0.25;
       paddle.x = Math.max(0, Math.min(canvas.width - paddle.w, paddle.x));
 
-      // حركة الكرة (dt-scaled)
       const speedFactor = dt * 60;
       ball.x += ball.vx * speedFactor;
       ball.y += ball.vy * speedFactor;
 
-      // ارتداد الحواف
       if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
       if (ball.x + ball.r > canvas.width) { ball.x = canvas.width - ball.r; ball.vx = -Math.abs(ball.vx); }
       if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
 
-      // اصطدام الجدران
       const col = Math.floor(ball.x / CELL);
       const row = Math.floor(ball.y / CELL);
       if (row >= 0 && row < ROWS && col >= 0 && col < COLS && grid[row][col] === 1) {
@@ -333,7 +373,6 @@
         ball.vy *= -1;
       }
 
-      // اصطدام العامود
       if (ball.vy > 0 &&
           ball.y + ball.r >= paddle.y &&
           ball.y - ball.r <= paddle.y + paddle.h &&
@@ -344,13 +383,11 @@
         spawnParticles(ball.x, paddle.y, '#00bbf9', 8);
       }
 
-      // سقوط = إعادة
       if (ball.y - ball.r > canvas.height) {
         initLevel();
         return;
       }
 
-      // فوز = مستوى جديد
       let wallsLeft = 0;
       for (let r = 0; r < ROWS; r++)
         for (let c = 0; c < COLS; c++)
@@ -366,14 +403,12 @@
 
     // ===== Rendering =====
     function draw() {
-      // خلفية بتدرّج
       const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
       bgGrad.addColorStop(0, '#0a0a1f');
       bgGrad.addColorStop(1, '#1a1a35');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // شبكة خفيفة
       ctx.strokeStyle = 'rgba(255,255,255,0.03)';
       ctx.lineWidth = 1;
       for (let x = 0; x <= canvas.width; x += CELL) {
@@ -383,7 +418,6 @@
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
       }
 
-      // الجدران مع توهج
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           if (grid[r][c] === 1) {
@@ -399,7 +433,6 @@
         }
       }
 
-      // الجزيئات
       particles.forEach(p => {
         ctx.globalAlpha = p.life;
         ctx.fillStyle = p.color;
@@ -409,7 +442,6 @@
       });
       ctx.globalAlpha = 1;
 
-      // الكرة مع توهج
       const ballGrad = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 2.5);
       ballGrad.addColorStop(0, '#fee440');
       ballGrad.addColorStop(1, 'rgba(254, 228, 64, 0)');
@@ -426,7 +458,6 @@
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // العامود مع توهج
       const grad = ctx.createLinearGradient(paddle.x, 0, paddle.x + paddle.w, 0);
       grad.addColorStop(0, '#00f5d4');
       grad.addColorStop(1, '#00bbf9');
