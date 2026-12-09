@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Neon Breaker</title>
+  <style>
+    :root {
+      --bg-1: #0f0c29;
+      --bg-2: #302b63;
+      --bg-3: #24243e;
+      --accent: #00f5d4;
+      --accent-2: #f15bb5;
+      --ball: #fee440;
+      --paddle: #00bbf9;
+      --wall: #ff006e;
+      --text: #ffffff;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, var(--bg-1), var(--bg-2), var(--bg-3));
+      background-size: 300% 300%;
+      animation: gradientShift 15s ease infinite;
+      color: var(--text);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @keyframes gradientShift {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    #app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    /* شريط علوي */
+    #topbar {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 8px 14px;
+      text-align: center;
+      transition: transform 0.2s;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      opacity: 0.7;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--accent), var(--paddle));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+    }
+
+    /* زر الإيقاف */
+    #pause-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text);
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    #pause-btn:hover { background: rgba(255, 255, 255, 0.18); transform: scale(1.05); }
+    #pause-btn:active { transform: scale(0.95); }
+
+    /* اللوحة */
+    #board {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow:
+        0 0 60px rgba(0, 245, 212, 0.15),
+        0 20px 40px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    canvas {
+      display: block;
+      background: rgba(10, 10, 25, 0.85);
+      max-width: 100%;
+      max-height: 70vh;
+      touch-action: none;
+    }
+
+    /* شاشة الإيقاف */
+    #pause-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 10, 25, 0.75);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 10;
+    }
+    #pause-overlay.active { display: flex; animation: fadeIn 0.25s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .pause-title {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .btn {
+      padding: 12px 32px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), var(--paddle));
+      border: none;
+      color: #0f0c29;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 8px 24px rgba(0, 245, 212, 0.3);
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0, 245, 212, 0.5); }
+    .btn:active { transform: translateY(0); }
+
+    #hint {
+      font-size: 12px;
+      opacity: 0.5;
+      text-align: center;
+      max-width: 480px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="topbar">
+      <div class="stat">
+        <div class="stat-label">Level</div>
+        <div class="stat-value" id="level">1</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Score</div>
+        <div class="stat-value" id="score">0</div>
+      </div>
+      <button id="pause-btn" title="إيقاف">⏸</button>
+    </div>
+
+    <div id="board">
+      <canvas id="game"></canvas>
+      <div id="pause-overlay">
+        <div class="pause-title">⏸ متوقف</div>
+        <button class="btn" id="resume-btn">استمرار</button>
+      </div>
+    </div>
+
+    <div id="hint">حرّك بالماوس أو اللمس — المسافة للإيقاف</div>
+  </div>
+
+  <script>
+    // ===== Canvas setup =====
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const COLS = 12;
+    const ROWS = 16;
+    const CELL = 32;
+    canvas.width = COLS * CELL;
+    canvas.height = ROWS * CELL;
+
+    // ===== Game state =====
+    const state = {
+      level: 1,
+      score: 0,
+      paused: false,
+      won: false,
+    };
+
+    let grid = [];
+    let ball = { x: 0, y: 0, vx: 0, vy: 0, r: 8 };
+    let paddle = { x: 0, y: 0, w: 100, h: 12, targetX: 0 };
+    let particles = [];
+    let lastTime = 0;
+
+    const ui = {
+      level: document.getElementById('level'),
+      score: document.getElementById('score'),
+      pauseBtn: document.getElementById('pause-btn'),
+      pauseOverlay: document.getElementById('pause-overlay'),
+      resumeBtn: document.getElementById('resume-btn'),
+    };
+
+    // ===== Level generation =====
+    function generateLevel(levelNum) {
+      grid = [];
+      const density = 0.28 + Math.min(levelNum * 0.025, 0.35);
+      const halfRows = Math.floor(ROWS / 2);
+
+      for (let r = 0; r < ROWS; r++) {
+        grid[r] = [];
+        for (let c = 0; c < COLS; c++) {
+          grid[r][c] = (r < halfRows && Math.random() < density) ? 1 : 0;
+        }
+      }
+
+      // ضمان فتحات
+      for (let c = 0; c < COLS; c++) {
+        let allWalls = true;
+        for (let r = 0; r < halfRows; r++) {
+          if (grid[r][c] === 0) { allWalls = false; break; }
+        }
+        if (allWalls) {
+          grid[Math.floor(Math.random() * halfRows)][c] = 0;
+        }
+      }
+    }
+
+    function initLevel() {
+      generateLevel(state.level);
+      ball.x = canvas.width / 2;
+      ball.y = 40;
+      const speed = 4 + Math.min(state.level * 0.15, 2);
+      ball.vx = speed * (Math.random() < 0.5 ? 1 : -1);
+      ball.vy = speed;
+      paddle.x = canvas.width / 2 - paddle.w / 2;
+      paddle.targetX = paddle.x;
+      paddle.y = canvas.height - 30;
+      particles = [];
+      state.won = false;
+      updateUI();
+    }
+
+    function updateUI() {
+      ui.level.textContent = state.level;
+      ui.score.textContent = state.score;
+    }
+
+    // ===== Particles =====
+    function spawnParticles(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 3;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          color,
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      particles.forEach(p => {
+        p.x += p.vx * dt * 60;
+        p.y += p.vy * dt * 60;
+        p.vy += 0.15;
+        p.life -= dt * 2;
+      });
+      particles = particles.filter(p => p.life > 0);
+    }
+
+    // ===== Physics =====
+    function update(dt) {
+      // حركة العامود الناعمة
+      paddle.x += (paddle.targetX - paddle.x) * 0.25;
+      paddle.x = Math.max(0, Math.min(canvas.width - paddle.w, paddle.x));
+
+      // حركة الكرة (dt-scaled)
+      const speedFactor = dt * 60;
+      ball.x += ball.vx * speedFactor;
+      ball.y += ball.vy * speedFactor;
+
+      // ارتداد الحواف
+      if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
+      if (ball.x + ball.r > canvas.width) { ball.x = canvas.width - ball.r; ball.vx = -Math.abs(ball.vx); }
+      if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
+
+      // اصطدام الجدران
+      const col = Math.floor(ball.x / CELL);
+      const row = Math.floor(ball.y / CELL);
+      if (row >= 0 && row < ROWS && col >= 0 && col < COLS && grid[row][col] === 1) {
+        grid[row][col] = 0;
+        state.score += 10;
+        updateUI();
+        spawnParticles(col * CELL + CELL / 2, row * CELL + CELL / 2, '#ff006e', 12);
+        ball.vy *= -1;
+      }
+
+      // اصطدام العامود
+      if (ball.vy > 0 &&
+          ball.y + ball.r >= paddle.y &&
+          ball.y - ball.r <= paddle.y + paddle.h &&
+          ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
+        ball.vy = -Math.abs(ball.vy);
+        const hit = (ball.x - paddle.x) / paddle.w - 0.5;
+        ball.vx = hit * 9;
+        spawnParticles(ball.x, paddle.y, '#00bbf9', 8);
+      }
+
+      // سقوط = إعادة
+      if (ball.y - ball.r > canvas.height) {
+        initLevel();
+        return;
+      }
+
+      // فوز = مستوى جديد
+      let wallsLeft = 0;
+      for (let r = 0; r < ROWS; r++)
+        for (let c = 0; c < COLS; c++)
+          if (grid[r][c] === 1) wallsLeft++;
+
+      if (wallsLeft === 0 && !state.won) {
+        state.won = true;
+        state.level++;
+        state.score += 100;
+        setTimeout(() => initLevel(), 300);
+      }
+    }
+
+    // ===== Rendering =====
+    function draw() {
+      // خلفية بتدرّج
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      bgGrad.addColorStop(0, '#0a0a1f');
+      bgGrad.addColorStop(1, '#1a1a35');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // شبكة خفيفة
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += CELL) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += CELL) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      // الجدران مع توهج
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (grid[r][c] === 1) {
+            const x = c * CELL + 2, y = r * CELL + 2, s = CELL - 4;
+            ctx.shadowColor = '#ff006e';
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = '#ff006e';
+            ctx.beginPath();
+            ctx.roundRect(x, y, s, s, 6);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        }
+      }
+
+      // الجزيئات
+      particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // الكرة مع توهج
+      const ballGrad = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 2.5);
+      ballGrad.addColorStop(0, '#fee440');
+      ballGrad.addColorStop(1, 'rgba(254, 228, 64, 0)');
+      ctx.fillStyle = ballGrad;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fee440';
+      ctx.shadowColor = '#fee440';
+      ctx.shadowBlur = 15;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // العامود مع توهج
+      const grad = ctx.createLinearGradient(paddle.x, 0, paddle.x + paddle.w, 0);
+      grad.addColorStop(0, '#00f5d4');
+      grad.addColorStop(1, '#00bbf9');
+      ctx.shadowColor = '#00bbf9';
+      ctx.shadowBlur = 15;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(paddle.x, paddle.y, paddle.w, paddle.h, 6);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // ===== Loop =====
+    function loop(timestamp) {
+      const dt = Math.min((timestamp - lastTime) / 1000, 0.033);
+      lastTime = timestamp;
+
+      if (!state.paused) {
+        update(dt);
+        updateParticles(dt);
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // ===== Pause =====
+    function togglePause() {
+      state.paused = !state.paused;
+      ui.pauseOverlay.classList.toggle('active', state.paused);
+      ui.pauseBtn.textContent = state.paused ? '▶' : '⏸';
+    }
+
+    ui.pauseBtn.addEventListener('click', togglePause);
+    ui.resumeBtn.addEventListener('click', togglePause);
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space' || e.key === 'Escape') {
+        e.preventDefault();
+        togglePause();
+      }
+    });
+
+    // ===== Controls =====
+    function movePaddleTo(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const scale = canvas.width / rect.width;
+      const x = (clientX - rect.left) * scale;
+      paddle.targetX = Math.max(0, Math.min(canvas.width - paddle.w, x - paddle.w / 2));
+    }
+
+    canvas.addEventListener('mousemove', e => movePaddleTo(e.clientX));
+    canvas.addEventListener('touchmove', e => {
+      e.preventDefault();
+      movePaddleTo(e.touches[0].clientX);
+    }, { passive: false });
+    canvas.addEventListener('touchstart', e => {
+      movePaddleTo(e.touches[0].clientX);
+    }, { passive: true });
+
+    // ===== Start =====
+    initLevel();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
